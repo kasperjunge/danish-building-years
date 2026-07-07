@@ -1,0 +1,56 @@
+[
+  {
+    "id": "svaneke",
+    "name": "Svaneke",
+    "bbrLocality": "Svaneke",
+    "postal": "3740 Svaneke",
+    "bbox": {
+      "south": 55.13,
+      "west": 15.13,
+      "north": 55.1455,
+      "east": 15.1555
+    },
+    "files": {
+      "buildings": "svaneke-osm-buildings.geojson",
+      "context": "svaneke-osm-context.geojson",
+      "bbrPoints": "svaneke-bbr-inspire-points.geojson",
+      "bbrRecords": "svaneke-bbr-inspire-records.json"
+    }
+  },
+  {
+    "id": "aarsdale",
+    "name": "Årsdale",
+    "bbrLocality": "Aarsdale",
+    "postal": "3740 Svaneke",
+    "bbox": {
+      "south": 55.1005,
+      "west": 15.134,
+      "north": 55.1145,
+      "east": 15.1585
+    },
+    "files": {
+      "buildings": "aarsdale-osm-buildings.geojson",
+      "context": "aarsdale-osm-context.geojson",
+      "bbrPoints": "aarsdale-bbr-inspire-points.geojson",
+      "bbrRecords": "aarsdale-bbr-inspire-records.json"
+    }
+  },
+  {
+    "id": "roskilde",
+    "name": "Roskilde",
+    "bbrLocality": "",
+    "postal": "4000 Roskilde",
+    "bbox": {
+      "south": 55.613,
+      "west": 12.03,
+      "north": 55.675,
+      "east": 12.145
+    },
+    "files": {
+      "buildings": "roskilde-osm-buildings.geojson",
+      "context": "roskilde-osm-context.geojson",
+      "bbrPoints": "roskilde-bbr-inspire-points.geojson",
+      "bbrRecords": "roskilde-bbr-inspire-records.json"
+    }
+  }
+]

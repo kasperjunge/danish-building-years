@@ -1,0 +1,33 @@
+# Dependencies
+frontend/node_modules/
+api/.venv/
+
+# Build output
+frontend/.svelte-kit/
+frontend/build/
+frontend/.vite/
+frontend/dist/
+api/dist/
+api/*.egg-info/
+__pycache__/
+*.py[cod]
+
+# Local/generated data
+data/downloads/
+data/*.geojson
+data/*-records.json
+!data/places.json
+!data/places.example.json
+
+# Browser/test artifacts
+artifacts/
+.playwright-cli/
+
+# Local environment
+.env
+.env.*
+!.env.example
+
+# OS/editor noise
+.DS_Store
+*.swp

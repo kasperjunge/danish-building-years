@@ -1,0 +1,13 @@
+{
+  "name": "danish-building-years",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "download-bbr": "uv --project api run building-years download-bbr",
+    "add-city": "uv --project api run building-years add-city",
+    "dev": "npm --prefix frontend run dev",
+    "check": "npm --prefix frontend run check",
+    "build": "npm --prefix frontend run build"
+  }
+}
