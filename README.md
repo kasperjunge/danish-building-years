@@ -106,12 +106,16 @@ Førstegangsskærmen forklarer, hvordan du genererer bydata, hvis
 
 ## Eksportér en animation til sociale medier
 
-Vælg en genereret by, og klik på **Export animation**. Appen opretter en 12
-sekunder lang animation i højformat med en bevægelig `Built by`-skyder og kan
-hentes i to formater:
+Vælg en genereret by, og klik på **Export animation**. Vælg en varighed på 12,
+20 eller 30 sekunder. Appen opretter en animation i højformat med en bevægelig
+`Built by`-skyder, et tydeligt årstal på kortet og mulighed for at hente i to
+formater:
 
 - MP4 (1080 × 1350) til LinkedIn.
 - Optimeret GIF (720 × 900) til GitHub-README-filer.
+
+Tidslinjen tilpasser automatisk tempoet efter byggeaktiviteten: stille perioder
+passerer hurtigt, mens år med mange nye bygninger vises langsommere.
 
 Animationen genereres lokalt og kræver, at
 [FFmpeg](https://ffmpeg.org/) er installeret på maskinen, der kører appen. De

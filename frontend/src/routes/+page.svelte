@@ -131,9 +131,10 @@
   let showUnknown = $state(false);
   let showInactive = $state(false);
   let exportOpen = $state(false);
+  let exportDuration = $state<12 | 20 | 30>(12);
   let exportStatus = $state<"idle" | "generating" | "done" | "error">("idle");
   let exportError = $state<string | null>(null);
-  let exportResult = $state<{ mp4Url: string; gifUrl: string; startYear: number; endYear: number } | null>(null);
+  let exportResult = $state<{ mp4Url: string; gifUrl: string; startYear: number; endYear: number; durationSeconds: number } | null>(null);
   let exportTriggerButton = $state<HTMLButtonElement>();
   let exportActionButton = $state<HTMLButtonElement>();
 
@@ -348,7 +349,11 @@
     exportResult = null;
 
     try {
-      const response = await fetch(`/export/${selectedPlace.id}`, { method: "POST" });
+      const response = await fetch(`/export/${selectedPlace.id}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ durationSeconds: exportDuration })
+      });
       const result = await response.json();
       if (!response.ok) throw new Error(result.message ?? "Animation generation failed");
       exportResult = result;
@@ -604,7 +609,26 @@
       <button class="export-close" type="button" aria-label="Close export panel" onclick={closeExport}>×</button>
       <span class="eyebrow">Social animation</span>
       <h2 id="export-title">Export {selectedPlaceName}</h2>
-      <p>Create a 12-second portrait animation with a moving Built by slider and an evolving city map.</p>
+      <p>Create a portrait animation whose pace follows the city’s construction activity.</p>
+
+      {#if exportStatus === "idle" || exportStatus === "error"}
+        <fieldset class="duration-picker">
+          <legend>Duration</legend>
+          <div>
+            {#each [12, 20, 30] as duration}
+              <button
+                type="button"
+                class:active={exportDuration === duration}
+                aria-pressed={exportDuration === duration}
+                onclick={() => (exportDuration = duration as 12 | 20 | 30)}
+              >
+                <strong>{duration}s</strong>
+                <span>{duration === 12 ? "Quick" : duration === 20 ? "Balanced" : "Story"}</span>
+              </button>
+            {/each}
+          </div>
+        </fieldset>
+      {/if}
 
       <dl class="export-summary">
         <dt>Format</dt><dd>1080 × 1350 · portrait 4:5</dd>
@@ -615,14 +639,14 @@
       {#if exportStatus === "generating"}
         <div class="export-progress" role="status">
           <span class="spinner"></span>
-          <div><strong>Rendering animation</strong><small>This usually takes one or two minutes.</small></div>
+          <div><strong>Rendering {exportDuration}-second animation</strong><small>Longer versions can take a few minutes.</small></div>
         </div>
       {:else if exportStatus === "error"}
         <div class="export-error" role="alert">{exportError}</div>
       {:else if exportStatus === "done" && exportResult}
         <div class="export-complete" role="status">
           <strong>Animation ready</strong>
-          <span>{exportResult.startYear}–{exportResult.endYear}</span>
+          <span>{exportResult.durationSeconds}s · {exportResult.startYear}–{exportResult.endYear}</span>
         </div>
         <div class="export-downloads">
           <a class="primary-button" href={exportResult.mp4Url}>Download MP4</a>
@@ -832,6 +856,54 @@
     padding: 14px;
     border: 1px solid #d2c7b9;
     background: #f7f0e5;
+  }
+
+  .duration-picker {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .duration-picker legend {
+    margin-bottom: 8px;
+    color: #736655;
+    font-size: 12px;
+    font-weight: 850;
+    text-transform: uppercase;
+  }
+
+  .duration-picker > div {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+
+  .duration-picker button {
+    display: grid;
+    gap: 3px;
+    min-height: 58px;
+    border: 1px solid #b9ad9d;
+    background: #fffaf1;
+    color: #4e463c;
+    cursor: pointer;
+  }
+
+  .duration-picker button.active {
+    border-color: #256366;
+    background: #e1ece8;
+    color: #174d50;
+    box-shadow: inset 0 0 0 1px #256366;
+  }
+
+  .duration-picker strong {
+    font-size: 17px;
+  }
+
+  .duration-picker span {
+    font-size: 11px;
+    font-weight: 750;
   }
 
   .export-progress,

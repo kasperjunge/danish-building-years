@@ -4,8 +4,9 @@ import path from "node:path";
 import { safePlaceId } from "$lib/server/animation-export";
 
 export async function GET({ params }) {
-  const expectedFiles = [`${params.placeId}-building-years.mp4`, `${params.placeId}-building-years.gif`];
-  if (!safePlaceId(params.placeId) || !expectedFiles.includes(params.file)) throw error(400, "Invalid export file");
+  if (!safePlaceId(params.placeId)) throw error(400, "Invalid export file");
+  const expectedFile = new RegExp(`^${params.placeId}-building-years-(12|20|30)s\\.(mp4|gif)$`);
+  if (!expectedFile.test(params.file)) throw error(400, "Invalid export file");
 
   const filePath = path.resolve(process.cwd(), "..", "exports", params.placeId, params.file);
   try {

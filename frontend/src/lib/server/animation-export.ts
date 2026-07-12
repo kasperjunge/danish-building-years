@@ -6,8 +6,9 @@ import { projectedBounds, projectToViewport, type ProjectedBounds } from "$lib/m
 
 export const EXPORT_WIDTH = 1080;
 export const EXPORT_HEIGHT = 1350;
-export const EXPORT_DURATION_SECONDS = 12;
 export const EXPORT_FPS = 12;
+export const EXPORT_DURATIONS = [12, 20, 30] as const;
+export type ExportDuration = (typeof EXPORT_DURATIONS)[number];
 
 type PointFeature = {
   geometry: { coordinates: number[] };
@@ -33,6 +34,7 @@ export type ExportResult = {
   gifFile: string;
   startYear: number;
   endYear: number;
+  durationSeconds: ExportDuration;
 };
 
 const eraColors = [
@@ -45,21 +47,64 @@ const eraColors = [
   [Infinity, "#277c88"]
 ] as const;
 
-export function animationYear(frame: number, totalFrames: number, startYear: number, endYear: number) {
-  const progress = totalFrames <= 1 ? 1 : frame / (totalFrames - 1);
-  const timelineProgress = Math.max(0, Math.min(1, (progress - 0.08) / 0.84));
-  const eased = timelineProgress < 0.5
-    ? 2 * timelineProgress * timelineProgress
-    : 1 - Math.pow(-2 * timelineProgress + 2, 2) / 2;
-  return Math.round(startYear + (endYear - startYear) * eased);
+export function buildAnimationTimeline(
+  totalFrames: number,
+  buildingYears: number[],
+  startYear: number,
+  endYear: number,
+  densityWeight = 0.8
+) {
+  if (totalFrames <= 0) return [];
+  if (startYear >= endYear) return Array.from({ length: totalFrames }, () => startYear);
+
+  const validYears = buildingYears.filter((year) => year >= startYear && year <= endYear);
+  const countsByYear = new Map<number, number>();
+  for (const year of validYears) countsByYear.set(year, (countsByYear.get(year) ?? 0) + 1);
+
+  const clampedDensityWeight = validYears.length > 0 ? Math.max(0, Math.min(1, densityWeight)) : 0;
+  const totalBuildings = Math.max(validYears.length, 1);
+  const yearRange = endYear - startYear;
+  const scoredYears: Array<{ year: number; score: number }> = [];
+  let cumulativeBuildings = 0;
+
+  for (let year = startYear; year <= endYear; year += 1) {
+    cumulativeBuildings += countsByYear.get(year) ?? 0;
+    const buildingProgress = cumulativeBuildings / totalBuildings;
+    const chronologicalProgress = (year - startYear) / yearRange;
+    scoredYears.push({
+      year,
+      score: clampedDensityWeight * buildingProgress + (1 - clampedDensityWeight) * chronologicalProgress
+    });
+  }
+
+  return Array.from({ length: totalFrames }, (_, frame) => {
+    const progress = totalFrames <= 1 ? 1 : frame / (totalFrames - 1);
+    if (progress <= 0.05) return startYear;
+    if (progress >= 0.92) return endYear;
+
+    const activeProgress = (progress - 0.05) / 0.87;
+    let low = 0;
+    let high = scoredYears.length - 1;
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2);
+      if (scoredYears[middle].score < activeProgress) low = middle + 1;
+      else high = middle;
+    }
+    return scoredYears[low].year;
+  });
 }
 
 export function safePlaceId(placeId: string) {
   return /^[a-z0-9-]+$/.test(placeId);
 }
 
-export async function generateAnimation(repoRoot: string, placeId: string): Promise<ExportResult> {
+export function isExportDuration(value: number): value is ExportDuration {
+  return EXPORT_DURATIONS.includes(value as ExportDuration);
+}
+
+export async function generateAnimation(repoRoot: string, placeId: string, durationSeconds: ExportDuration = 12): Promise<ExportResult> {
   if (!safePlaceId(placeId)) throw new Error("Invalid city id");
+  if (!isExportDuration(durationSeconds)) throw new Error("Invalid animation duration");
 
   const dataRoot = path.join(repoRoot, "data");
   const places = JSON.parse(await readFile(path.join(dataRoot, "places.json"), "utf8")) as Place[];
@@ -79,20 +124,22 @@ export async function generateAnimation(repoRoot: string, placeId: string): Prom
   const sampledPoints = sample(points, 7000);
   const sampledContext = sample(contextData.features, 1600);
   const bounds = calculateBounds(points);
-  const totalFrames = EXPORT_DURATION_SECONDS * EXPORT_FPS;
+  const totalFrames = durationSeconds * EXPORT_FPS;
+  const frameYears = buildAnimationTimeline(totalFrames, years, startYear, endYear);
   const exportRoot = path.join(repoRoot, "exports", place.id);
   const tempRoot = path.join(exportRoot, `.frames-${Date.now()}`);
-  const mp4Temp = path.join(exportRoot, `${place.id}-building-years.tmp.mp4`);
-  const gifTemp = path.join(exportRoot, `${place.id}-building-years.tmp.gif`);
-  const mp4Path = path.join(exportRoot, `${place.id}-building-years.mp4`);
-  const gifPath = path.join(exportRoot, `${place.id}-building-years.gif`);
+  const fileStem = `${place.id}-building-years-${durationSeconds}s`;
+  const mp4Temp = path.join(exportRoot, `${fileStem}.tmp.mp4`);
+  const gifTemp = path.join(exportRoot, `${fileStem}.tmp.gif`);
+  const mp4Path = path.join(exportRoot, `${fileStem}.mp4`);
+  const gifPath = path.join(exportRoot, `${fileStem}.gif`);
 
   await mkdir(tempRoot, { recursive: true });
   try {
     for (let batchStart = 0; batchStart < totalFrames; batchStart += 6) {
       const frames = Array.from({ length: Math.min(6, totalFrames - batchStart) }, (_, offset) => batchStart + offset);
       await Promise.all(frames.map(async (frame) => {
-        const year = animationYear(frame, totalFrames, startYear, endYear);
+        const year = frameYears[frame];
         const svg = renderFrame(place.name, year, startYear, endYear, sampledPoints, years, sampledContext, bounds);
         await sharp(Buffer.from(svg)).png().toFile(path.join(tempRoot, `frame-${String(frame).padStart(4, "0")}.png`));
       }));
@@ -111,10 +158,11 @@ export async function generateAnimation(repoRoot: string, placeId: string): Prom
 
   return {
     placeId: place.id,
-    mp4File: `${place.id}-building-years.mp4`,
-    gifFile: `${place.id}-building-years.gif`,
+    mp4File: `${fileStem}.mp4`,
+    gifFile: `${fileStem}.gif`,
     startYear,
-    endYear
+    endYear,
+    durationSeconds
   };
 }
 
@@ -173,6 +221,11 @@ function renderFrame(
     <rect x="${map.x}" y="${map.y}" width="${map.width}" height="${map.height}" rx="8" fill="#f3efe5" stroke="#b9ad9d" stroke-width="2"/>
     <clipPath id="map-clip"><rect x="${map.x}" y="${map.y}" width="${map.width}" height="${map.height}" rx="8"/></clipPath>
     <g clip-path="url(#map-clip)">${contextSvg}${pointSvg}</g>
+    <g>
+      <rect x="790" y="208" width="206" height="112" rx="8" fill="#fffaf1" fill-opacity="0.94" stroke="#b9ad9d" stroke-width="2"/>
+      <text x="893" y="240" text-anchor="middle" class="kicker">BUILT BY</text>
+      <text x="893" y="299" text-anchor="middle" font-size="58" font-weight="900">${year}</text>
+    </g>
     <text x="54" y="1138" class="year">Built by ${year}</text>
     <text x="1026" y="1138" text-anchor="end" class="small">${visibleCount.toLocaleString("en-US")} dated buildings</text>
     <line x1="100" y1="1187" x2="980" y2="1187" stroke="#b9ad9d" stroke-width="12" stroke-linecap="round"/>
