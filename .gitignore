@@ -22,6 +22,7 @@ data/*-records.json
 # Browser/test artifacts
 artifacts/
 .playwright-cli/
+exports/
 
 # Local environment
 .env

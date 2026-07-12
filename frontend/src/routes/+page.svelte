@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
+  import { projectedBounds, projectToViewport } from "$lib/map-projection";
 
   type BuildingFeature = {
     type: "Feature";
@@ -84,12 +85,6 @@
     count: number;
   };
 
-  type HeatCell = {
-    id: string;
-    coordinates: number[];
-    count: number;
-  };
-
   let {
     data
   }: {
@@ -101,6 +96,8 @@
   const width = 1280;
   const height = 820;
   const padding = 44;
+  const currentYear = new Date().getFullYear();
+  const numberFormatter = new Intl.NumberFormat("en-US");
 
   let selectedPlaceId = $state<Place["id"]>("");
   let datasetCache = $state<Record<Place["id"], PlaceDataset>>({});
@@ -130,14 +127,17 @@
 
   let selectedBbrId = $state<string | null>(null);
   let selectedLandmarkId = $state<string | null>(null);
-  let maxYear = $state(2026);
-  let showUnknown = $state(true);
+  let maxYear = $state(currentYear);
+  let showUnknown = $state(false);
   let showInactive = $state(false);
-  let mapMode = $state<"points" | "heat">("points");
-  let heatRadius = $state(44);
-  let heatIntensity = $state(100);
+  let exportOpen = $state(false);
+  let exportStatus = $state<"idle" | "generating" | "done" | "error">("idle");
+  let exportError = $state<string | null>(null);
+  let exportResult = $state<{ mp4Url: string; gifUrl: string; startYear: number; endYear: number } | null>(null);
+  let exportTriggerButton = $state<HTMLButtonElement>();
+  let exportActionButton = $state<HTMLButtonElement>();
 
-  const selectedBbr = $derived(bbrPoints.find((feature) => feature.properties.id === selectedBbrId) ?? activeWithYears[0] ?? null);
+  const selectedBbr = $derived(selectedBbrId ? (bbrPoints.find((feature) => feature.properties.id === selectedBbrId) ?? null) : null);
   const selectedLandmark = $derived(
     selectedLandmarkId ? landmarkBuildings.find((feature) => feature.properties.id === selectedLandmarkId) : null
   );
@@ -153,8 +153,8 @@
   const renderedFootprints = $derived(footprints.length > 6500 ? [] : footprints);
   const renderedContext = $derived(contextFeatures.length > 3200 ? contextFeatures.filter(isMajorContextFeature).slice(0, 3200) : contextFeatures);
   const renderedBbrPoints = $derived(sampleFeatures(visibleBbrPoints, 6500));
-  const heatCells = $derived(buildHeatCells(visibleBbrPoints));
   const inactiveCount = $derived(bbrPoints.length - activeBbrPoints.length);
+  const activeUnknownCount = $derived(activeBbrPoints.length - activeWithYears.length);
   const activityBins = $derived(
     buildActivityBins(
       bbrPoints.filter((feature) => {
@@ -237,67 +237,17 @@
     return sampled;
   }
 
-  function buildHeatCells(features: BbrFeature[]): HeatCell[] {
-    if (features.length <= 5000) {
-      return features.map((feature) => ({
-        id: feature.properties.id,
-        coordinates: feature.geometry.coordinates,
-        count: 1
-      }));
-    }
-
-    const grid = new Map<string, { lon: number; lat: number; count: number }>();
-    const [west, south, east, north] = mapBounds;
-    const columns = 86;
-    const rows = 58;
-
-    for (const feature of features) {
-      const [lon, lat] = feature.geometry.coordinates;
-      const col = Math.min(columns - 1, Math.max(0, Math.floor(((lon - west) / (east - west)) * columns)));
-      const row = Math.min(rows - 1, Math.max(0, Math.floor(((lat - south) / (north - south)) * rows)));
-      const key = `${col}:${row}`;
-      const cell = grid.get(key) ?? { lon: 0, lat: 0, count: 0 };
-      cell.lon += lon;
-      cell.lat += lat;
-      cell.count += 1;
-      grid.set(key, cell);
-    }
-
-    return [...grid.entries()].map(([id, cell]) => ({
-      id,
-      coordinates: [cell.lon / cell.count, cell.lat / cell.count],
-      count: cell.count
-    }));
+  function calculateBounds(features: Array<BuildingFeature | BbrFeature | ContextFeature>) {
+    const coordinates = features.flatMap((feature) => {
+      if (feature.geometry.type === "Point") return [feature.geometry.coordinates];
+      if (feature.geometry.type === "Polygon") return feature.geometry.coordinates[0];
+      return feature.geometry.coordinates;
+    });
+    return projectedBounds(coordinates);
   }
 
-  function calculateBounds(features: Array<BuildingFeature | BbrFeature>): [number, number, number, number] {
-    if (features.length === 0) return [0, 0, 1, 1];
-
-    let west = Infinity;
-    let east = -Infinity;
-    let south = Infinity;
-    let north = -Infinity;
-
-    for (const feature of features) {
-      const points = feature.geometry.type === "Point" ? [feature.geometry.coordinates] : feature.geometry.coordinates[0];
-      for (const [lon, lat] of points) {
-        west = Math.min(west, lon);
-        east = Math.max(east, lon);
-        south = Math.min(south, lat);
-        north = Math.max(north, lat);
-      }
-    }
-
-    const lonPad = (east - west) * 0.055;
-    const latPad = (north - south) * 0.055;
-    return [west - lonPad, south - latPad, east + lonPad, north + latPad];
-  }
-
-  function project([lon, lat]: number[]) {
-    const [west, south, east, north] = mapBounds;
-    const x = padding + ((lon - west) / (east - west)) * (width - padding * 2);
-    const y = padding + (1 - (lat - south) / (north - south)) * (height - padding * 2);
-    return { x, y };
+  function project(coordinate: number[]) {
+    return projectToViewport(coordinate, mapBounds, { width, height, padding });
   }
 
   function polygonPoints(feature: BuildingFeature) {
@@ -322,14 +272,6 @@
     return project(feature.geometry.coordinates);
   }
 
-  function heatCellOpacity(cell: HeatCell) {
-    return Math.min(0.9, (0.28 + Math.sqrt(cell.count) / 8) * (heatIntensity / 100));
-  }
-
-  function heatCellRadius(cell: HeatCell) {
-    return heatRadius * Math.min(1.9, 0.68 + Math.sqrt(cell.count) / 4);
-  }
-
   function colorFor(year: number | null) {
     if (year === null) return "#d8d1c4";
     if (year < 1500) return "#541b34";
@@ -339,6 +281,16 @@
     if (year < 1960) return "#d3b64b";
     if (year < 1990) return "#5f9f78";
     return "#277c88";
+  }
+
+  function formatNumber(value: number) {
+    return numberFormatter.format(value);
+  }
+
+  function humanize(value: string | null) {
+    if (!value) return "Unknown";
+    const words = value.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").toLowerCase();
+    return words.charAt(0).toUpperCase() + words.slice(1);
   }
 
   function eraLabel(year: number | null) {
@@ -357,13 +309,6 @@
     selectedLandmarkId = null;
   }
 
-  function selectBbrWithKeyboard(event: KeyboardEvent, feature: BbrFeature) {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      selectBbr(feature);
-    }
-  }
-
   function selectLandmark(feature: BuildingFeature) {
     selectedLandmarkId = feature.properties.id;
     selectedBbrId = null;
@@ -376,7 +321,46 @@
     selectedLandmarkId = null;
     void loadPlaceDataset(placeId);
   }
+
+  async function openExport() {
+    exportOpen = true;
+    exportStatus = "idle";
+    exportError = null;
+    exportResult = null;
+    await tick();
+    exportActionButton?.focus();
+  }
+
+  async function closeExport() {
+    exportOpen = false;
+    await tick();
+    exportTriggerButton?.focus();
+  }
+
+  function handleExportKeydown(event: KeyboardEvent) {
+    if (exportOpen && event.key === "Escape") void closeExport();
+  }
+
+  async function generateExport() {
+    if (!selectedPlace) return;
+    exportStatus = "generating";
+    exportError = null;
+    exportResult = null;
+
+    try {
+      const response = await fetch(`/export/${selectedPlace.id}`, { method: "POST" });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.message ?? "Animation generation failed");
+      exportResult = result;
+      exportStatus = "done";
+    } catch (error) {
+      exportError = error instanceof Error ? error.message : "Animation generation failed";
+      exportStatus = "error";
+    }
+  }
 </script>
+
+<svelte:window onkeydown={handleExportKeydown} />
 
 <svelte:head>
   <title>Danish Building Years</title>
@@ -391,11 +375,11 @@
 
     <div class="metrics" aria-label="Data summary">
       <div>
-        <strong>{bbrPoints.length}</strong>
+        <strong>{formatNumber(bbrPoints.length)}</strong>
         <span>BBR records</span>
       </div>
       <div>
-        <strong>{bbrWithYears.length}</strong>
+        <strong>{formatNumber(bbrWithYears.length)}</strong>
         <span>with years</span>
       </div>
       <div>
@@ -424,7 +408,7 @@
 
       <label>
         <span>Built by {maxYear}</span>
-        <input type="range" min={oldestYear} max="2026" bind:value={maxYear} disabled={!selectedDataset} />
+        <input type="range" min={oldestYear} max={currentYear} bind:value={maxYear} disabled={!selectedDataset} />
       </label>
 
       <label class="toggle">
@@ -436,6 +420,8 @@
         <input type="checkbox" bind:checked={showInactive} />
         <span>Inactive</span>
       </label>
+
+      <button bind:this={exportTriggerButton} class="export-trigger" type="button" disabled={!selectedDataset} onclick={openExport}>Export animation</button>
     </section>
   </header>
 
@@ -443,35 +429,17 @@
     <section class="map-panel" aria-label={`${selectedPlaceName} map`}>
       <div class="map-topline">
         <div>
-          <strong>{visibleWithYears.length}</strong>
+          <strong>{formatNumber(visibleWithYears.length)}</strong>
           <span>dated BBR points through {maxYear}</span>
         </div>
         <div>
-          <strong>{showUnknown ? visibleBbrPoints.length - visibleWithYears.length : 0}</strong>
-          <span>unknown year</span>
+          <strong>{formatNumber(activeUnknownCount)}</strong>
+          <span>{showUnknown ? "unknown years shown" : "unknown years hidden"}</span>
         </div>
         <div>
-          <strong>{inactiveCount}</strong>
+          <strong>{formatNumber(inactiveCount)}</strong>
           <span>inactive records</span>
         </div>
-      </div>
-
-      <div class="modebar" aria-label="Map mode">
-        <div class="segments">
-          <button type="button" class:active={mapMode === "points"} onclick={() => (mapMode = "points")}>Points</button>
-          <button type="button" class:active={mapMode === "heat"} onclick={() => (mapMode = "heat")}>Heatmap</button>
-        </div>
-
-        {#if mapMode === "heat"}
-          <label>
-            <span>Radius {heatRadius}px</span>
-            <input type="range" min="16" max="62" bind:value={heatRadius} />
-          </label>
-          <label>
-            <span>Intensity {heatIntensity}%</span>
-            <input type="range" min="35" max="100" bind:value={heatIntensity} />
-          </label>
-        {/if}
       </div>
 
       <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${selectedPlaceName} BBR building year map`}>
@@ -480,17 +448,6 @@
             <line x1="0" y1="17" x2="34" y2="17" stroke="#b9d6d6" stroke-width="1" opacity="0.45" />
           </pattern>
 
-          <filter id="heat-blur" x="-60%" y="-60%" width="220%" height="220%">
-            <feGaussianBlur stdDeviation="15" />
-          </filter>
-
-          <radialGradient id="heat-kernel">
-            <stop offset="0%" stop-color="#4c49a6" stop-opacity="1" />
-            <stop offset="28%" stop-color="#7b4aa8" stop-opacity="0.95" />
-            <stop offset="50%" stop-color="#d95a67" stop-opacity="0.82" />
-            <stop offset="74%" stop-color="#f2df61" stop-opacity="0.62" />
-            <stop offset="100%" stop-color="#f2df61" stop-opacity="0" />
-          </radialGradient>
         </defs>
 
         <rect x="0" y="0" width={width} height={height} fill="#f3efe5" />
@@ -508,36 +465,18 @@
           <polygon points={polygonPoints(feature)} />
         {/each}
 
-        {#if mapMode === "heat"}
-          <g class="heat-layer" filter="url(#heat-blur)">
-            {#each heatCells as cell}
-              {@const point = project(cell.coordinates)}
-              <circle
-                cx={point.x}
-                cy={point.y}
-                r={heatCellRadius(cell)}
-                fill="url(#heat-kernel)"
-                opacity={heatCellOpacity(cell)}
-              />
-            {/each}
-          </g>
-        {/if}
-
         {#each renderedBbrPoints as feature}
           {@const point = pointPosition(feature)}
           <circle
             class="bbr-point"
-            class:heat-dot={mapMode === "heat"}
             class:selected={feature.properties.id === selectedBbr?.properties.id}
             class:inactive={feature.properties.conditionOfConstruction === "demolished"}
             cx={point.x}
             cy={point.y}
-            r={mapMode === "heat" ? 2.4 : feature.properties.year === null ? 2.6 : 3.4}
-            fill={mapMode === "heat" ? "#5c55c9" : colorFor(feature.properties.year)}
-            role="button"
-            tabindex="0"
+            r={feature.properties.year === null ? 2.6 : 3.4}
+            fill={colorFor(feature.properties.year)}
+            aria-hidden="true"
             onclick={() => selectBbr(feature)}
-            onkeydown={(event) => selectBbrWithKeyboard(event, feature)}
           >
             <title>{feature.properties.address}</title>
           </circle>
@@ -565,15 +504,15 @@
     <aside>
       <section class="activity" aria-label="Development activity by decade">
         <div class="section-title">
-          <h3>Development Activity</h3>
+          <h3>Construction activity</h3>
           {#if busiestDecade}
-            <span>{busiestDecade.decade}s peak · {busiestDecade.count} buildings</span>
+            <span>14 busiest decades · {busiestDecade.decade}s peak</span>
           {/if}
         </div>
 
         <div class="activity-bars" role="img" aria-label={`Busiest construction decades in ${selectedPlaceName}`}>
           {#each activityHighlights as bin}
-            <div class="activity-row" title={`${bin.decade}s: ${bin.count} buildings`}>
+            <div class="activity-row" title={`${bin.decade}s: ${formatNumber(bin.count)} buildings`}>
               <span>{bin.decade}s</span>
               <div class="activity-track">
                 <div
@@ -581,7 +520,7 @@
                   style={`width:${Math.max(4, (bin.count / maxActivityCount) * 100)}%; --c:${colorFor(bin.decade)}`}
                 ></div>
               </div>
-              <strong>{bin.count}</strong>
+              <strong>{formatNumber(bin.count)}</strong>
             </div>
           {/each}
         </div>
@@ -595,23 +534,23 @@
 
           <dl>
             <dt>Use</dt>
-            <dd>{selectedBbr.properties.currentUse ?? "unknown"}</dd>
+            <dd>{humanize(selectedBbr.properties.currentUse)}</dd>
             <dt>Status</dt>
-            <dd>{selectedBbr.properties.conditionOfConstruction ?? "unknown"}</dd>
+            <dd>{humanize(selectedBbr.properties.conditionOfConstruction)}</dd>
             <dt>Area</dt>
             <dd>{selectedBbr.properties.officialArea ?? "unknown"} m²</dd>
             <dt>Floors</dt>
             <dd>{selectedBbr.properties.floorsAboveGround ?? "unknown"}</dd>
             <dt>Wall</dt>
-            <dd>{selectedBbr.properties.materialOfWall ?? "unknown"}</dd>
+            <dd>{humanize(selectedBbr.properties.materialOfWall)}</dd>
             <dt>Roof</dt>
-            <dd>{selectedBbr.properties.materialOfRoof ?? "unknown"}</dd>
+            <dd>{humanize(selectedBbr.properties.materialOfRoof)}</dd>
             <dt>Source</dt>
             <dd><a href={selectedBbr.properties.sourceUrl} target="_blank" rel="noreferrer">INSPIRE BBR</a></dd>
           </dl>
 
           <p class="note">
-            Public INSPIRE BBR point extracted from the national GeoPackage. Year `1000` and non-year values are treated as unknown.
+            Public INSPIRE BBR point extracted from the national GeoPackage. Placeholder and non-year values are treated as unknown.
           </p>
         {:else if selectedLandmark}
           <span class="eyebrow">Landmark source</span>
@@ -659,6 +598,43 @@
   </section>
 </main>
 
+{#if exportOpen}
+  <div class="export-backdrop" role="presentation" onclick={(event) => event.currentTarget === event.target && closeExport()}>
+    <div class="export-panel" role="dialog" aria-modal="true" aria-labelledby="export-title">
+      <button class="export-close" type="button" aria-label="Close export panel" onclick={closeExport}>×</button>
+      <span class="eyebrow">Social animation</span>
+      <h2 id="export-title">Export {selectedPlaceName}</h2>
+      <p>Create a 12-second portrait animation with a moving Built by slider and an evolving city map.</p>
+
+      <dl class="export-summary">
+        <dt>Format</dt><dd>1080 × 1350 · portrait 4:5</dd>
+        <dt>LinkedIn</dt><dd>MP4 video</dd>
+        <dt>GitHub</dt><dd>Optimized animated GIF</dd>
+      </dl>
+
+      {#if exportStatus === "generating"}
+        <div class="export-progress" role="status">
+          <span class="spinner"></span>
+          <div><strong>Rendering animation</strong><small>This usually takes one or two minutes.</small></div>
+        </div>
+      {:else if exportStatus === "error"}
+        <div class="export-error" role="alert">{exportError}</div>
+      {:else if exportStatus === "done" && exportResult}
+        <div class="export-complete" role="status">
+          <strong>Animation ready</strong>
+          <span>{exportResult.startYear}–{exportResult.endYear}</span>
+        </div>
+        <div class="export-downloads">
+          <a class="primary-button" href={exportResult.mp4Url}>Download MP4</a>
+          <a class="secondary-button" href={exportResult.gifUrl}>Download GIF</a>
+        </div>
+      {:else}
+        <button bind:this={exportActionButton} class="primary-button" type="button" onclick={generateExport}>Generate animation</button>
+      {/if}
+    </div>
+  </div>
+{/if}
+
 <style>
   :global(body) {
     margin: 0;
@@ -673,17 +649,18 @@
   }
 
   main {
-    min-height: 100vh;
     display: grid;
-    grid-template-rows: auto 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+    height: 100vh;
+    overflow: hidden;
   }
 
   header {
     display: grid;
-    grid-template-columns: minmax(220px, 1fr) auto minmax(420px, 560px);
-    gap: 22px;
+    grid-template-columns: minmax(300px, 1fr) auto;
+    gap: 18px 32px;
     align-items: center;
-    padding: 18px 22px;
+    padding: 20px 24px 16px;
     border-bottom: 1px solid #b9ad9d;
     background: #f7f0e5;
   }
@@ -750,9 +727,12 @@
 
   .controls {
     display: grid;
-    grid-template-columns: 120px minmax(200px, 1fr) auto auto;
+    grid-column: 1 / -1;
+    grid-template-columns: 180px minmax(280px, 1fr) auto auto auto;
     align-items: center;
-    gap: 16px;
+    gap: 18px;
+    padding-top: 14px;
+    border-top: 1px solid #d2c7b9;
   }
 
   label {
@@ -776,6 +756,133 @@
     padding: 0 8px;
   }
 
+  button,
+  .primary-button,
+  .secondary-button {
+    font: inherit;
+  }
+
+  .export-trigger,
+  .primary-button,
+  .secondary-button {
+    display: inline-flex;
+    min-height: 36px;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid #256366;
+    background: #256366;
+    color: #fffaf1;
+    padding: 0 14px;
+    font-size: 13px;
+    font-weight: 850;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .export-trigger:disabled {
+    cursor: not-allowed;
+    opacity: 0.48;
+  }
+
+  .secondary-button {
+    background: #fffaf1;
+    color: #256366;
+  }
+
+  .export-backdrop {
+    position: fixed;
+    z-index: 20;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    background: rgba(36, 31, 26, 0.5);
+  }
+
+  .export-panel {
+    position: relative;
+    display: grid;
+    gap: 16px;
+    box-sizing: border-box;
+    width: min(460px, 100%);
+    padding: 28px;
+    border: 1px solid #b9ad9d;
+    background: #fbf5eb;
+    box-shadow: 0 24px 80px rgba(36, 31, 26, 0.25);
+  }
+
+  .export-panel p {
+    color: #4e463c;
+    line-height: 1.5;
+  }
+
+  .export-close {
+    position: absolute;
+    top: 12px;
+    right: 14px;
+    border: 0;
+    background: transparent;
+    color: #4e463c;
+    font-size: 28px;
+    cursor: pointer;
+  }
+
+  .export-summary {
+    grid-template-columns: 76px 1fr;
+    padding: 14px;
+    border: 1px solid #d2c7b9;
+    background: #f7f0e5;
+  }
+
+  .export-progress,
+  .export-complete {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 48px;
+    padding: 12px 14px;
+    background: #e7eee8;
+  }
+
+  .export-progress div,
+  .export-complete {
+    display: grid;
+    gap: 3px;
+  }
+
+  .export-progress small,
+  .export-complete span {
+    color: #746958;
+  }
+
+  .spinner {
+    width: 20px;
+    height: 20px;
+    border: 3px solid #b9d0c9;
+    border-top-color: #256366;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+
+  .export-error {
+    padding: 12px 14px;
+    border: 1px solid #9b3542;
+    background: #f5e4e3;
+    color: #792838;
+    font-size: 13px;
+    font-weight: 750;
+  }
+
+  .export-downloads {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+
   .toggle {
     display: flex;
     align-items: center;
@@ -792,7 +899,9 @@
   .map-panel {
     position: relative;
     min-width: 0;
+    align-self: stretch;
     background: #f3efe5;
+    overflow: hidden;
   }
 
   .map-topline {
@@ -805,22 +914,6 @@
     padding: 11px 14px;
     border: 1px solid rgba(80, 70, 58, 0.24);
     background: rgba(250, 246, 236, 0.9);
-    backdrop-filter: blur(10px);
-  }
-
-  .modebar {
-    position: absolute;
-    z-index: 1;
-    right: 18px;
-    bottom: 18px;
-    display: grid;
-    grid-template-columns: auto;
-    gap: 10px;
-    min-width: 220px;
-    padding: 12px;
-    border: 1px solid rgba(80, 70, 58, 0.24);
-    background: rgba(250, 246, 236, 0.9);
-    backdrop-filter: blur(10px);
   }
 
   .map-state {
@@ -835,7 +928,6 @@
     background: rgba(250, 246, 236, 0.94);
     color: #241f1a;
     transform: translate(-50%, -50%);
-    backdrop-filter: blur(10px);
   }
 
   .map-state strong {
@@ -852,32 +944,10 @@
     border-color: #9b3542;
   }
 
-  .segments {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 4px;
-    padding: 3px;
-    background: #e4dbce;
-  }
-
-  .segments button {
-    min-height: 30px;
-    border: 0;
-    background: transparent;
-    color: #4f463a;
-    font-weight: 800;
-    cursor: pointer;
-  }
-
-  .segments button.active {
-    background: #256366;
-    color: #fffaf1;
-  }
-
   svg {
     display: block;
     width: 100%;
-    height: calc(100vh - 77px);
+    height: 100%;
   }
 
   polyline {
@@ -907,11 +977,6 @@
     pointer-events: none;
   }
 
-  .heat-layer {
-    mix-blend-mode: normal;
-    pointer-events: none;
-  }
-
   .bbr-point {
     stroke: rgba(36, 31, 26, 0.58);
     stroke-width: 0.8;
@@ -922,12 +987,6 @@
       opacity 120ms ease,
       r 120ms ease,
       stroke-width 120ms ease;
-  }
-
-  .bbr-point.heat-dot {
-    stroke: #fffaf1;
-    stroke-width: 1.4;
-    opacity: 0.92;
   }
 
   .bbr-point.inactive {
@@ -1004,10 +1063,8 @@
   }
 
   .section-title {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 12px;
+    display: grid;
+    gap: 4px;
   }
 
   .section-title h3 {
@@ -1018,7 +1075,6 @@
     color: #746958;
     font-size: 12px;
     font-weight: 800;
-    white-space: nowrap;
   }
 
   .activity-bars {
@@ -1117,6 +1173,13 @@
   }
 
   @media (max-width: 1080px) {
+    main {
+      display: block;
+      height: auto;
+      min-height: 100vh;
+      overflow: visible;
+    }
+
     header {
       grid-template-columns: 1fr;
     }
@@ -1125,12 +1188,21 @@
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 
+    .controls {
+      grid-template-columns: 180px minmax(240px, 1fr) auto auto;
+    }
+
+    .export-trigger {
+      grid-column: 1 / -1;
+    }
+
     .layout {
       grid-template-columns: 1fr;
     }
 
-    svg {
-      height: 68vh;
+    .map-panel {
+      align-self: start;
+      aspect-ratio: 1280 / 820;
     }
 
     aside {
@@ -1150,22 +1222,29 @@
 
     .controls {
       grid-template-columns: 1fr;
+      gap: 14px;
     }
 
     .map-topline {
-      top: 10px;
-      left: 10px;
-      right: 10px;
+      position: relative;
+      top: auto;
+      left: auto;
+      right: auto;
       justify-content: space-between;
       gap: 10px;
+      border-width: 0 0 1px;
     }
 
-    .modebar {
-      position: static;
-      border-left: 0;
-      border-right: 0;
-      border-bottom: 1px solid #b9ad9d;
-      background: #fbf5eb;
+    .map-panel {
+      display: flex;
+      aspect-ratio: auto;
+      flex-direction: column;
+      overflow: visible;
+    }
+
+    svg {
+      height: auto;
+      aspect-ratio: 1280 / 820;
     }
 
     .map-topline strong {

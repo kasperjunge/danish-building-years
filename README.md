@@ -1,25 +1,26 @@
-# Danish Building Years
+# Danske bygningers byggeår
 
-Local-first tool for generating historical building-age maps for Danish cities.
+Et lokalt værktøj til at generere historiske kort over bygningers alder i danske byer.
 
-Choose a city, generate local BBR and OpenStreetMap extracts, then explore:
+Vælg en by, generér lokale udtræk fra BBR og OpenStreetMap, og udforsk derefter:
 
-- `Points`: BBR building points colored by construction era.
-- `Heatmap`: aggregated development density for larger cities.
-- `Development Activity`: busiest construction decades for the selected city.
+- `Punkter`: BBR-bygningspunkter farvelagt efter byggeperiode.
+- `Byggeaktivitet`: de travleste byggeårtier for den valgte by.
 
-Generated data is not committed. A fresh checkout starts empty and lets you add
-the cities you care about.
+Genererede data bliver ikke gemt i Git. En frisk checkout starter uden data og
+lader dig tilføje de byer, du er interesseret i.
 
-## Stack
+![Animation af bygningernes byggeår i Helsingør](docs/assets/helsingor-building-years.gif)
 
-- `frontend/`: SvelteKit, TypeScript, Vite
-- `api/`: Typer/FastAPI package used for the `uv` CLI
-- `data/places.json`: local generated-city registry
+## Teknologier
 
-City data is loaded on demand through `frontend/src/routes/data/[placeId]/+server.ts`.
+- `frontend/`: SvelteKit, TypeScript og Vite
+- `api/`: Typer/FastAPI-pakke, der bruges af `uv`-CLI'en
+- `data/places.json`: lokalt register over genererede byer
 
-## Quick Start
+Bydata indlæses efter behov gennem `frontend/src/routes/data/[placeId]/+server.ts`.
+
+## Kom hurtigt i gang
 
 ```bash
 npm install --prefix frontend
@@ -28,17 +29,36 @@ uv --project api run building-years add-city --name "Roskilde" --postal "4000 Ro
 npm run dev
 ```
 
-Open `http://localhost:5173`.
+Åbn `http://localhost:5173`.
 
-`uv --project api run building-years download-bbr` downloads and extracts the public INSPIRE BBR national
-GeoPackage to `data/downloads/DK_INSPIRE_BBR.gpkg`.
+`uv --project api run building-years download-bbr` downloader og udpakker den
+offentlige landsdækkende INSPIRE BBR-GeoPackage til
+`data/downloads/DK_INSPIRE_BBR.gpkg`.
 
-`uv --project api run building-years add-city` fetches OSM buildings/context, extracts BBR records inside
-the bbox, writes generated data files, and updates `data/places.json`.
+`uv --project api run building-years add-city` henter bygninger og kortkontekst
+fra OSM, udtrækker BBR-poster inden for det angivne område, skriver de
+genererede datafiler og opdaterer `data/places.json`.
 
-## Add a City
+## Tilføj en by
 
-Basic form:
+### Med en AI-agent
+
+Åbn projektmappen i Codex, Claude Code eller en anden AI-kodeagent, og skriv en
+prompt som denne:
+
+```text
+Tilføj [BYNAVN] til Danish Building Years. Brug projektets lokale
+add-building-year-city-skill, find det korrekte postnummer og et passende bbox,
+undersøg BBR-adresseformatet, generér byens BBR- og OpenStreetMap-data, og
+verificér til sidst kortet i browseren samt kør projektets checks.
+```
+
+Erstat `[BYNAVN]` med den ønskede by, for eksempel `Helsingør`. Agenten kan
+finde hele arbejdsgangen i `.agents/skills/add-building-year-city/SKILL.md`.
+
+### Manuelt
+
+Grundlæggende eksempel:
 
 ```bash
 uv --project api run building-years add-city \
@@ -48,8 +68,8 @@ uv --project api run building-years add-city \
   --bbox "55.613,12.03,55.675,12.145"
 ```
 
-For smaller localities where BBR stores a locality between street and postal
-city, pass `--locality`:
+For mindre byer, hvor BBR gemmer et lokalnavn mellem vejnavn og postnummer/by,
+skal du bruge `--locality`:
 
 ```bash
 uv --project api run building-years add-city \
@@ -60,8 +80,8 @@ uv --project api run building-years add-city \
   --bbox "55.13,15.13,55.1455,15.1555"
 ```
 
-For cases where BBR address formatting is unusual, pass the exact SQL `LIKE`
-pattern:
+Hvis BBR-adresseformatet er usædvanligt, kan du angive det præcise SQL
+`LIKE`-mønster:
 
 ```bash
 uv --project api run building-years add-city \
@@ -72,37 +92,47 @@ uv --project api run building-years add-city \
   --bbox "55.1005,15.134,55.1145,15.1585"
 ```
 
-Example city definitions from the prototype live in `data/places.example.json`.
+Eksempler på bydefinitioner fra prototypen findes i
+`data/places.example.json`.
 
-There is also a project-local agent skill with the full workflow:
-
-`.agents/skills/add-building-year-city/SKILL.md`
-
-## Run the App
+## Kør appen
 
 ```bash
 npm run dev
 ```
 
-The first-run screen explains how to generate city data if `data/places.json`
-is empty.
+Førstegangsskærmen forklarer, hvordan du genererer bydata, hvis
+`data/places.json` er tom.
 
-## Verify
+## Eksportér en animation til sociale medier
+
+Vælg en genereret by, og klik på **Export animation**. Appen opretter en 12
+sekunder lang animation i højformat med en bevægelig `Built by`-skyder og kan
+hentes i to formater:
+
+- MP4 (1080 × 1350) til LinkedIn.
+- Optimeret GIF (720 × 900) til GitHub-README-filer.
+
+Animationen genereres lokalt og kræver, at
+[FFmpeg](https://ffmpeg.org/) er installeret på maskinen, der kører appen. De
+genererede medier gemmes i `exports/<city>/` og bliver ikke gemt i Git.
+
+## Verificering
 
 ```bash
 npm run check
 npm run build
 ```
 
-Use browser verification for both `Points` and `Heatmap` mode. The console
-should have 0 errors and 0 warnings.
+Kontrollér kortet, tidslinjen, bygningsdetaljerne og eksportflowet i en browser.
+Browserkonsollen skal vise 0 fejl og 0 advarsler.
 
 ## Data
 
-Generated files are ignored by git. See `docs/DATA.md` for sources and
-licensing notes.
+Genererede filer ignoreres af Git. Se `docs/DATA.md` for kilder og
+licensoplysninger.
 
-Ignored generated files include:
+Ignorerede genererede filer omfatter:
 
 - `data/*-bbr-inspire-points.geojson`
 - `data/*-bbr-inspire-records.json`
@@ -112,7 +142,7 @@ Ignored generated files include:
 
 ## API
 
-The API package is a small experimental FastAPI/Typer scaffold.
+API-pakken er et lille eksperimentelt FastAPI/Typer-stillads.
 
 ```bash
 cd api
@@ -120,9 +150,9 @@ uv sync
 uv run building-years api serve --reload
 ```
 
-It currently serves `/system/health` and `/buildings`.
+Den udstiller i øjeblikket `/system/health` og `/buildings`.
 
-## License
+## Licens
 
-Code is released under the MIT license. Data sources have their own licenses;
-see `docs/DATA.md`.
+Koden udgives under MIT-licensen. Datakilderne har deres egne licenser; se
+`docs/DATA.md`.
