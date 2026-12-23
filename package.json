@@ -4,11 +4,12 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "download-bbr": "uv --project api run building-years download-bbr",
-    "add-city": "uv --project api run building-years add-city",
+    "download-bbr": "uv --project pipeline run building-years download-bbr",
+    "add-city": "uv --project pipeline run building-years add-city",
     "dev": "npm --prefix frontend run dev",
-    "check": "npm --prefix frontend run check",
-    "test": "npm --prefix frontend run test",
-    "build": "npm --prefix frontend run build"
+    "build": "npm --prefix frontend run build",
+    "check": "npm --prefix frontend run check && uv --project pipeline run ruff check pipeline && uv --project pipeline run ruff format --check pipeline",
+    "test": "npm --prefix frontend run test && uv --project pipeline run pytest pipeline",
+    "format": "uv --project pipeline run ruff format pipeline"
   }
 }

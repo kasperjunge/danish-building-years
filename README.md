@@ -15,7 +15,7 @@ lader dig tilføje de byer, du er interesseret i.
 ## Teknologier
 
 - `frontend/`: SvelteKit, TypeScript og Vite
-- `api/`: Typer/FastAPI-pakke, der bruges af `uv`-CLI'en
+- `pipeline/`: Python-pakke (Typer, `uv`) med `building-years`-CLI'en, der genererer bydata
 - `data/places.json`: lokalt register over genererede byer (oprettes af `add-city` og gemmes ikke i Git)
 
 Bydata indlæses efter behov gennem `frontend/src/routes/data/[placeId]/+server.ts`.
@@ -24,18 +24,18 @@ Bydata indlæses efter behov gennem `frontend/src/routes/data/[placeId]/+server.
 
 ```bash
 npm install --prefix frontend
-uv --project api run building-years download-bbr
-uv --project api run building-years add-city --name "Roskilde" --postal "4000 Roskilde" --bbox "55.613,12.03,55.675,12.145"
+uv --project pipeline run building-years download-bbr
+uv --project pipeline run building-years add-city --name "Roskilde" --postal "4000 Roskilde" --bbox "55.613,12.03,55.675,12.145"
 npm run dev
 ```
 
 Åbn `http://localhost:5173`.
 
-`uv --project api run building-years download-bbr` downloader og udpakker den
+`uv --project pipeline run building-years download-bbr` downloader og udpakker den
 offentlige landsdækkende INSPIRE BBR-GeoPackage til
 `data/downloads/DK_INSPIRE_BBR.gpkg`.
 
-`uv --project api run building-years add-city` henter bygninger og kortkontekst
+`uv --project pipeline run building-years add-city` henter bygninger og kortkontekst
 fra OSM, udtrækker BBR-poster inden for det angivne område, skriver de
 genererede datafiler og opdaterer `data/places.json`.
 
@@ -61,7 +61,7 @@ finde hele arbejdsgangen i `.agents/skills/add-building-year-city/SKILL.md`.
 Grundlæggende eksempel:
 
 ```bash
-uv --project api run building-years add-city \
+uv --project pipeline run building-years add-city \
   --id roskilde \
   --name "Roskilde" \
   --postal "4000 Roskilde" \
@@ -72,7 +72,7 @@ For mindre byer, hvor BBR gemmer et lokalnavn mellem vejnavn og postnummer/by,
 skal du bruge `--locality`:
 
 ```bash
-uv --project api run building-years add-city \
+uv --project pipeline run building-years add-city \
   --id svaneke \
   --name "Svaneke" \
   --locality "Svaneke" \
@@ -84,7 +84,7 @@ Hvis BBR-adresseformatet er usædvanligt, kan du angive det præcise SQL
 `LIKE`-mønster:
 
 ```bash
-uv --project api run building-years add-city \
+uv --project pipeline run building-years add-city \
   --id aarsdale \
   --name "Årsdale" \
   --postal "3740 Svaneke" \
@@ -124,8 +124,8 @@ genererede medier gemmes i `exports/<city>/` og bliver ikke gemt i Git.
 ## Verificering
 
 ```bash
-npm run check
-npm test
+npm run check   # svelte-check samt ruff for pipeline
+npm test        # vitest samt pytest for pipeline
 npm run build
 ```
 
@@ -145,18 +145,6 @@ Ignorerede genererede filer omfatter:
 - `data/*-osm-context.geojson`
 - `data/places.json`
 - `data/downloads/*`
-
-## API
-
-API-pakken er et lille eksperimentelt FastAPI/Typer-stillads.
-
-```bash
-cd api
-uv sync
-uv run building-years api serve --reload
-```
-
-Den udstiller i øjeblikket `/system/health` og `/buildings`.
 
 ## Licens
 

@@ -1,0 +1,32 @@
+import json
+
+import pytest
+
+from building_years.config import PipelineError
+from building_years.places import make_place, read_places, slugify, upsert_place, validate_place_id
+
+
+def test_slugify():
+    assert slugify("Helsingør") == "helsingoer"
+    assert slugify("Årsdale By") == "aarsdale-by"
+
+
+def test_validate_place_id():
+    assert validate_place_id("roskilde-2") == "roskilde-2"
+    with pytest.raises(PipelineError):
+        validate_place_id("../etc")
+
+
+def test_upsert_place(tmp_path):
+    path = tmp_path / "nested" / "places.json"
+    assert read_places(path) == []
+
+    upsert_place(path, make_place("svaneke", "Svaneke", "Svaneke", "3740 Svaneke", [55.13, 15.13, 55.14, 15.15]))
+    upsert_place(path, make_place("aarsdale", "Årsdale", "", "3740 Svaneke", [55.10, 15.13, 55.11, 15.15]))
+    upsert_place(path, make_place("svaneke", "Svaneke", "", "3740 Svaneke", [55.0, 15.0, 55.2, 15.2]))
+
+    places = json.loads(path.read_text())
+    assert [place["id"] for place in places] == ["svaneke", "aarsdale"]  # sorted by name: "S" < "Å"
+    assert places[0]["bbrLocality"] == ""
+    assert places[0]["bbox"] == {"south": 55.0, "west": 15.0, "north": 55.2, "east": 15.2}
+    assert places[0]["files"]["bbrPoints"] == "svaneke-bbr-inspire-points.geojson"

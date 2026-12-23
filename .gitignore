@@ -1,15 +1,17 @@
 # Dependencies
 frontend/node_modules/
-api/.venv/
+pipeline/.venv/
 
 # Build output
 frontend/.svelte-kit/
 frontend/build/
 frontend/.vite/
 frontend/dist/
-api/dist/
-api/*.egg-info/
+pipeline/dist/
+pipeline/*.egg-info/
 __pycache__/
+.pytest_cache/
+.ruff_cache/
 *.py[cod]
 
 # Local/generated data

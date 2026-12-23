@@ -36,7 +36,7 @@ Common patterns:
 3. Make sure the national BBR GeoPackage exists.
 
 ```bash
-uv --project api run building-years download-bbr
+uv --project pipeline run building-years download-bbr
 ```
 
 4. Generate the city with the root command.
@@ -44,7 +44,7 @@ uv --project api run building-years download-bbr
 For postal-pattern cities:
 
 ```bash
-uv --project api run building-years add-city \
+uv --project pipeline run building-years add-city \
   --id roskilde \
   --name "Roskilde" \
   --postal "4000 Roskilde" \
@@ -54,7 +54,7 @@ uv --project api run building-years add-city \
 For locality-based cities:
 
 ```bash
-uv --project api run building-years add-city \
+uv --project pipeline run building-years add-city \
   --id svaneke \
   --name "Svaneke" \
   --locality "Svaneke" \
@@ -65,7 +65,7 @@ uv --project api run building-years add-city \
 For exact BBR address patterns:
 
 ```bash
-uv --project api run building-years add-city \
+uv --project pipeline run building-years add-city \
   --id aarsdale \
   --name "Årsdale" \
   --postal "3740 Svaneke" \

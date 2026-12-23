@@ -34,14 +34,14 @@ Attribution used in generated files:
 Download the national GeoPackage ZIP and extract it locally with:
 
 ```bash
-uv --project api run building-years download-bbr
+uv --project pipeline run building-years download-bbr
 ```
 
 This writes:
 
 `data/downloads/DK_INSPIRE_BBR.gpkg`
 
-Then run `uv --project api run building-years add-city ...` as described in the README.
+Then run `uv --project pipeline run building-years add-city ...` as described in the README.
 
 ## OpenStreetMap
 
