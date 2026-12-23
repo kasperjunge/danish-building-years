@@ -16,8 +16,7 @@ __pycache__/
 data/downloads/
 data/*.geojson
 data/*-records.json
-!data/places.json
-!data/places.example.json
+data/places.json
 
 # Browser/test artifacts
 artifacts/

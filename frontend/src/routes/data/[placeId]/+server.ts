@@ -1,21 +1,11 @@
 import { error, json } from "@sveltejs/kit";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-
-type Place = {
-  id: string;
-  files: {
-    buildings: string;
-    context: string;
-    bbrPoints: string;
-  };
-};
-
-const dataRoot = path.resolve(process.cwd(), "../data");
+import { DATA_ROOT, readPlaces } from "$lib/server/places";
 
 async function readJsonFile(fileName: string) {
-  const absolutePath = path.resolve(dataRoot, fileName);
-  if (!absolutePath.startsWith(`${dataRoot}${path.sep}`)) {
+  const absolutePath = path.resolve(DATA_ROOT, fileName);
+  if (!absolutePath.startsWith(`${DATA_ROOT}${path.sep}`)) {
     throw error(400, "Invalid data file");
   }
 
@@ -23,7 +13,7 @@ async function readJsonFile(fileName: string) {
 }
 
 export async function GET({ params }) {
-  const places = (await readJsonFile("places.json")) as Place[];
+  const places = await readPlaces();
   const place = places.find((candidate) => candidate.id === params.placeId);
 
   if (!place) {

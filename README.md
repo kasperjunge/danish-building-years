@@ -16,7 +16,7 @@ lader dig tilføje de byer, du er interesseret i.
 
 - `frontend/`: SvelteKit, TypeScript og Vite
 - `api/`: Typer/FastAPI-pakke, der bruges af `uv`-CLI'en
-- `data/places.json`: lokalt register over genererede byer
+- `data/places.json`: lokalt register over genererede byer (oprettes af `add-city` og gemmes ikke i Git)
 
 Bydata indlæses efter behov gennem `frontend/src/routes/data/[placeId]/+server.ts`.
 
@@ -102,7 +102,7 @@ npm run dev
 ```
 
 Førstegangsskærmen forklarer, hvordan du genererer bydata, hvis
-`data/places.json` er tom.
+`data/places.json` mangler eller er tom.
 
 ## Eksportér en animation til sociale medier
 
@@ -125,6 +125,7 @@ genererede medier gemmes i `exports/<city>/` og bliver ikke gemt i Git.
 
 ```bash
 npm run check
+npm test
 npm run build
 ```
 
@@ -142,6 +143,7 @@ Ignorerede genererede filer omfatter:
 - `data/*-bbr-inspire-records.json`
 - `data/*-osm-buildings.geojson`
 - `data/*-osm-context.geojson`
+- `data/places.json`
 - `data/downloads/*`
 
 ## API

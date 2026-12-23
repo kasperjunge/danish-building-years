@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import path from "node:path";
 import sharp from "sharp";
 import { projectedBounds, projectToViewport, type ProjectedBounds } from "$lib/map-projection";
+import { readPlaces } from "$lib/server/places";
 
 export const EXPORT_WIDTH = 1080;
 export const EXPORT_HEIGHT = 1350;
@@ -18,12 +19,6 @@ type PointFeature = {
 type ContextFeature = {
   geometry: { coordinates: number[][] };
   properties: { kind: "road" | "coastline" };
-};
-
-type Place = {
-  id: string;
-  name: string;
-  files: { bbrPoints: string; context: string };
 };
 
 type FeatureCollection<T> = { features: T[] };
@@ -107,7 +102,7 @@ export async function generateAnimation(repoRoot: string, placeId: string, durat
   if (!isExportDuration(durationSeconds)) throw new Error("Invalid animation duration");
 
   const dataRoot = path.join(repoRoot, "data");
-  const places = JSON.parse(await readFile(path.join(dataRoot, "places.json"), "utf8")) as Place[];
+  const places = await readPlaces(dataRoot);
   const place = places.find((candidate) => candidate.id === placeId);
   if (!place) throw new Error("Unknown city");
 

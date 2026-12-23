@@ -99,7 +99,7 @@ updates `data/places.json`.
 }
 ```
 
-The app loads city files through `frontend/src/routes/data/[placeId]/+server.ts`, so no frontend import is needed after `places.json` is updated.
+`data/places.json` is local and ignored by git; do not commit it. The app reads it at request time (`frontend/src/lib/server/places.ts`) and loads city files through `frontend/src/routes/data/[placeId]/+server.ts`, so no frontend change is needed after it is updated.
 
 ## Verification
 
@@ -107,6 +107,7 @@ Run:
 
 ```bash
 npm run check
+npm test
 npm run build
 ```
 

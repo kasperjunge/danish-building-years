@@ -5,7 +5,6 @@ does not commit generated city extracts by default.
 
 ## Included
 
-- `data/places.json`: local generated-city registry. A fresh checkout starts with `[]`.
 - `data/places.example.json`: example city definitions from the prototype.
 
 ## Generated Locally
@@ -16,6 +15,7 @@ The following files are generated and ignored by git:
 - `data/*-bbr-inspire-records.json`
 - `data/*-osm-buildings.geojson`
 - `data/*-osm-context.geojson`
+- `data/places.json` (the local city registry, written by `add-city`; the app treats a missing file as no cities)
 - `data/downloads/*`
 
 ## INSPIRE BBR
