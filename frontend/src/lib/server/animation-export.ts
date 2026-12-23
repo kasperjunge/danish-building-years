@@ -2,26 +2,17 @@ import { mkdir, readFile, rename, rm } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import path from "node:path";
 import sharp from "sharp";
-import { projectedBounds, projectToViewport, type ProjectedBounds } from "$lib/map-projection";
+import { colorFor, ERAS } from "$lib/eras";
+import { featureBounds, sampleEvenly } from "$lib/features";
+import { projectToViewport, type ProjectedBounds } from "$lib/map-projection";
 import { readPlaces } from "$lib/server/places";
+import { isDemolished, type BbrFeature, type ContextFeature, type FeatureCollection } from "$lib/types";
 
 export const EXPORT_WIDTH = 1080;
 export const EXPORT_HEIGHT = 1350;
 export const EXPORT_FPS = 12;
 export const EXPORT_DURATIONS = [12, 20, 30] as const;
 export type ExportDuration = (typeof EXPORT_DURATIONS)[number];
-
-type PointFeature = {
-  geometry: { coordinates: number[] };
-  properties: { id: string; year: number | null; conditionOfConstruction: string | null };
-};
-
-type ContextFeature = {
-  geometry: { coordinates: number[][] };
-  properties: { kind: "road" | "coastline" };
-};
-
-type FeatureCollection<T> = { features: T[] };
 
 export type ExportResult = {
   placeId: string;
@@ -31,16 +22,6 @@ export type ExportResult = {
   endYear: number;
   durationSeconds: ExportDuration;
 };
-
-const eraColors = [
-  [1500, "#541b34"],
-  [1850, "#8f2540"],
-  [1900, "#c4512d"],
-  [1930, "#e38b35"],
-  [1960, "#d3b64b"],
-  [1990, "#5f9f78"],
-  [Infinity, "#277c88"]
-] as const;
 
 export function buildAnimationTimeline(
   totalFrames: number,
@@ -106,19 +87,19 @@ export async function generateAnimation(repoRoot: string, placeId: string, durat
   const place = places.find((candidate) => candidate.id === placeId);
   if (!place) throw new Error("Unknown city");
 
-  const pointsData = JSON.parse(await readFile(path.join(dataRoot, place.files.bbrPoints), "utf8")) as FeatureCollection<PointFeature>;
+  const pointsData = JSON.parse(await readFile(path.join(dataRoot, place.files.bbrPoints), "utf8")) as FeatureCollection<BbrFeature>;
   const contextData = JSON.parse(await readFile(path.join(dataRoot, place.files.context), "utf8")) as FeatureCollection<ContextFeature>;
   const points = pointsData.features.filter(
-    (feature) => feature.properties.year !== null && feature.properties.year >= 1200 && feature.properties.conditionOfConstruction !== "demolished"
+    (feature) => feature.properties.year !== null && feature.properties.year >= 1200 && !isDemolished(feature)
   );
   if (points.length === 0) throw new Error("This city has no dated BBR points to animate");
 
   const years = points.map((feature) => feature.properties.year as number);
   const startYear = Math.min(...years);
   const endYear = Math.max(...years);
-  const sampledPoints = sample(points, 7000);
-  const sampledContext = sample(contextData.features, 1600);
-  const bounds = calculateBounds(points);
+  const sampledPoints = sampleEvenly(points, 7000);
+  const sampledContext = sampleEvenly(contextData.features, 1600);
+  const bounds = featureBounds(points);
   const totalFrames = durationSeconds * EXPORT_FPS;
   const frameYears = buildAnimationTimeline(totalFrames, years, startYear, endYear);
   const exportRoot = path.join(repoRoot, "exports", place.id);
@@ -161,22 +142,12 @@ export async function generateAnimation(repoRoot: string, placeId: string, durat
   };
 }
 
-function sample<T>(items: T[], limit: number) {
-  if (items.length <= limit) return items;
-  const step = items.length / limit;
-  return Array.from({ length: limit }, (_, index) => items[Math.floor(index * step)]);
-}
-
-function calculateBounds(points: PointFeature[]) {
-  return projectedBounds(points.map((feature) => feature.geometry.coordinates), 0.055);
-}
-
 function renderFrame(
   cityName: string,
   year: number,
   startYear: number,
   endYear: number,
-  points: PointFeature[],
+  points: BbrFeature[],
   allYears: number[],
   context: ContextFeature[],
   bounds: ProjectedBounds
@@ -199,10 +170,7 @@ function renderFrame(
   }).join("");
   const sliderProgress = endYear === startYear ? 1 : (year - startYear) / (endYear - startYear);
   const sliderX = 100 + sliderProgress * 880;
-  const legend = [
-    ["Before 1500", "#541b34"], ["1500–1849", "#8f2540"], ["1850–1899", "#c4512d"],
-    ["1900–1929", "#e38b35"], ["1930–1959", "#d3b64b"], ["1960–1989", "#5f9f78"], ["1990+", "#277c88"]
-  ].map(([label, color], index) => {
+  const legend = ERAS.map(({ range: label, color }, index) => {
     const x = 74 + (index % 4) * 250;
     const y = 1262 + Math.floor(index / 4) * 34;
     return `<circle cx="${x}" cy="${y - 5}" r="8" fill="${color}"/><text x="${x + 16}" y="${y}" class="legend">${label}</text>`;
@@ -230,10 +198,6 @@ function renderFrame(
     ${legend}
     <text x="1026" y="1327" text-anchor="end" class="small">INSPIRE BBR · OpenStreetMap contributors</text>
   </svg>`;
-}
-
-function colorFor(year: number) {
-  return eraColors.find(([upper]) => year < upper)?.[1] ?? "#277c88";
 }
 
 function escapeXml(value: string) {

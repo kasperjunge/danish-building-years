@@ -1,21 +1,8 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import type { Place } from "$lib/types";
 
-export type PlaceFiles = {
-  buildings: string;
-  context: string;
-  bbrPoints: string;
-  bbrRecords?: string;
-};
-
-export type Place = {
-  id: string;
-  name: string;
-  bbrLocality: string;
-  postal: string;
-  bbox?: { south: number; west: number; north: number; east: number };
-  files: PlaceFiles;
-};
+export type { Place };
 
 /** Repository-level `data/` directory. The app is run from `frontend/`. */
 export const DATA_ROOT = path.resolve(process.cwd(), "../data");
