@@ -48,6 +48,24 @@ def make_place(place_id: str, name: str, locality: str, postal: str, bbox: Bbox)
     }
 
 
+def legacy_files(legacy_dir: Path) -> list[Path]:
+    """Generated files left in the old data/ layout, which should move to the data directory."""
+    patterns = ["places.json", "*-osm-buildings.geojson", "*-osm-context.geojson", "*-bbr-inspire-*", "downloads"]
+    return sorted({path for pattern in patterns for path in legacy_dir.glob(pattern)})
+
+
+def move_legacy_files(legacy_dir: Path, data_dir: Path) -> list[Path]:
+    """Moves legacy generated files into `data_dir`; refuses to overwrite anything already there."""
+    files = legacy_files(legacy_dir)
+    conflicts = [path.name for path in files if (data_dir / path.name).exists()]
+    if conflicts:
+        raise PipelineError(f"{data_dir} already contains: {', '.join(conflicts)}. Move these files by hand.")
+    data_dir.mkdir(parents=True, exist_ok=True)
+    for path in files:
+        path.rename(data_dir / path.name)
+    return files
+
+
 def read_places(path: Path) -> list[Place]:
     return json.loads(path.read_text()) if path.exists() else []
 

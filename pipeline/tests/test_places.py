@@ -30,3 +30,33 @@ def test_upsert_place(tmp_path):
     assert places[0]["bbrLocality"] == ""
     assert places[0]["bbox"] == {"south": 55.0, "west": 15.0, "north": 55.2, "east": 15.2}
     assert places[0]["files"]["bbrPoints"] == "svaneke-bbr-inspire-points.geojson"
+
+
+def test_move_legacy_files(tmp_path):
+    from building_years.places import legacy_files, move_legacy_files
+
+    legacy = tmp_path / "data"
+    target = legacy / "generated"
+    (legacy / "downloads").mkdir(parents=True)
+    for name in ["places.json", "a-osm-buildings.geojson", "a-osm-context.geojson", "a-bbr-inspire-points.geojson"]:
+        (legacy / name).write_text("[]")
+    (legacy / "places.example.json").write_text("[]")
+
+    assert len(legacy_files(legacy)) == 5
+    move_legacy_files(legacy, target)
+    assert legacy_files(legacy) == []
+    assert (target / "downloads").is_dir()
+    assert (target / "places.json").exists()
+    assert (legacy / "places.example.json").exists()
+
+
+def test_move_legacy_files_refuses_to_overwrite(tmp_path):
+    from building_years.places import move_legacy_files
+
+    legacy = tmp_path / "data"
+    (legacy / "generated").mkdir(parents=True)
+    (legacy / "places.json").write_text("[]")
+    (legacy / "generated" / "places.json").write_text("[]")
+    with pytest.raises(PipelineError):
+        move_legacy_files(legacy, legacy / "generated")
+    assert (legacy / "places.json").exists()

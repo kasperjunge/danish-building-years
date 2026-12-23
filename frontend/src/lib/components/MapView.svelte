@@ -117,7 +117,7 @@
   {#if status?.kind === "setup"}
     <div class="map-state setup" role="status">
       <strong>No city data generated yet</strong>
-      <span>Run uv --project pipeline run building-years download-bbr, then uv --project pipeline run building-years add-city --name "Roskilde" --postal "4000 Roskilde" --bbox "55.613,12.03,55.675,12.145".</span>
+      <span>Run npm run download-bbr, then npm run add-city -- --name "Roskilde" --postal "4000 Roskilde" --bbox "55.613,12.03,55.675,12.145".</span>
     </div>
   {:else if status?.kind === "loading"}
     <div class="map-state" role="status">

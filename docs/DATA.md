@@ -9,14 +9,14 @@ does not commit generated city extracts by default.
 
 ## Generated Locally
 
-The following files are generated and ignored by git:
+Generated files live in `data/generated/` (or `$BUILDING_YEARS_DATA_DIR`) and
+are ignored by git:
 
-- `data/*-bbr-inspire-points.geojson`
-- `data/*-bbr-inspire-records.json`
-- `data/*-osm-buildings.geojson`
-- `data/*-osm-context.geojson`
-- `data/places.json` (the local city registry, written by `add-city`; the app treats a missing file as no cities)
-- `data/downloads/*`
+- `places.json`: the local city registry, written by `add-city`. The app treats
+  a missing file as no cities.
+- `*-bbr-inspire-points.geojson`, `*-bbr-inspire-records.json`
+- `*-osm-buildings.geojson`, `*-osm-context.geojson`
+- `downloads/`: the national INSPIRE BBR GeoPackage
 
 ## INSPIRE BBR
 
@@ -39,7 +39,7 @@ uv --project pipeline run building-years download-bbr
 
 This writes:
 
-`data/downloads/DK_INSPIRE_BBR.gpkg`
+`data/generated/downloads/DK_INSPIRE_BBR.gpkg`
 
 Then run `uv --project pipeline run building-years add-city ...` as described in the README.
 

@@ -23,17 +23,22 @@ export of social-media animations (MP4/GIF).
   - `src/lib/{stats,features,format,map-projection}.ts`: pure helpers (tested).
   - `src/routes/data/[placeId]/`: serves one city's generated files.
   - `src/routes/export/[placeId]/`: generates/downloads animations (needs FFmpeg).
-  - `src/lib/server/places.ts`: reads `data/places.json` (missing file = no cities).
+  - `src/lib/server/paths.ts`: data/export directories (env-configurable).
+  - `src/lib/server/places.ts`: reads `places.json` (missing file = no cities).
   - `src/lib/server/animation-export.ts`: frame rendering (Sharp) + FFmpeg encoding.
-- `data/`: `places.example.json` is tracked. Everything else is generated and
-  gitignored, including the registry `places.json`, the per-city
+- `data/`: `places.example.json` is tracked. Generated files live in
+  `data/generated/` (gitignored): the registry `places.json`, the per-city
   `*.geojson`/`*-records.json` files, and `downloads/`.
 - `docs/`: `DATA.md` (sources and licences), `diary/` (dated design and
   implementation notes), `assets/` (README media).
 - `.agents/skills/add-building-year-city/`: the workflow for adding a city.
 
-The frontend reads `../data` relative to its working directory, so run it from
-`frontend/` (the root `npm run dev` does this).
+Both the CLI and the app read generated data from `data/generated/`, or from
+`$BUILDING_YEARS_DATA_DIR` when set (use an absolute path). Animations go to
+`exports/` or `$BUILDING_YEARS_EXPORT_DIR`. Without the variables the app
+resolves paths from its working directory, so run it from `frontend/` (the root
+`npm run dev` does this). `building-years migrate-data` moves files from the
+old layout (directly in `data/`) into `data/generated/`.
 
 ## Commands
 
@@ -60,7 +65,7 @@ in a browser. The console should show 0 errors and 0 warnings.
 
 ## Conventions
 
-- Never commit generated data, downloaded GeoPackages, `data/places.json`,
+- Never commit generated data, downloaded GeoPackages, `data/generated/`,
   `exports/`, screenshots or `.env` files. Check `git status --short` before
   committing.
 - Keep city data behind the `/data/[placeId]` endpoint. Do not import it into

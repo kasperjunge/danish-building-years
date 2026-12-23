@@ -2,10 +2,22 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
-DATA_DIR = PROJECT_ROOT / "data"
+
+
+def resolve_data_dir() -> Path:
+    """Where generated data lives: $BUILDING_YEARS_DATA_DIR, or data/generated/ in the repository."""
+    configured = os.environ.get("BUILDING_YEARS_DATA_DIR")
+    return Path(configured).expanduser().resolve() if configured else PROJECT_ROOT / "data" / "generated"
+
+
+# The layout before generated files moved to data/generated/.
+LEGACY_DATA_DIR = PROJECT_ROOT / "data"
+
+DATA_DIR = resolve_data_dir()
 DOWNLOAD_DIR = DATA_DIR / "downloads"
 GPKG_PATH = DOWNLOAD_DIR / "DK_INSPIRE_BBR.gpkg"
 PLACES_PATH = DATA_DIR / "places.json"

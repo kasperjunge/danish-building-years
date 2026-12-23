@@ -14,7 +14,9 @@ __pycache__/
 .ruff_cache/
 *.py[cod]
 
-# Local/generated data
+# Local/generated data (see BUILDING_YEARS_DATA_DIR)
+data/generated/
+# Old layout, before generated files moved to data/generated/
 data/downloads/
 data/*.geojson
 data/*-records.json

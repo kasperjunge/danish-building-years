@@ -9,12 +9,39 @@ from contextlib import contextmanager
 import typer
 
 from building_years import bbr, osm
-from building_years.config import DATA_DIR, DOWNLOAD_DIR, GPKG_PATH, PLACES_PATH, PipelineError, relative
+from building_years.config import (
+    DATA_DIR,
+    DOWNLOAD_DIR,
+    GPKG_PATH,
+    LEGACY_DATA_DIR,
+    PLACES_PATH,
+    PipelineError,
+    relative,
+)
 from building_years.geo import parse_bbox
 from building_years.geojson import write_json
-from building_years.places import make_place, slugify, upsert_place, validate_place_id
+from building_years.places import (
+    legacy_files,
+    make_place,
+    move_legacy_files,
+    slugify,
+    upsert_place,
+    validate_place_id,
+)
 
 app = typer.Typer(no_args_is_help=True, help="Generate building-year map data for Danish cities.")
+
+
+@app.callback()
+def main(ctx: typer.Context) -> None:
+    migrating = ctx.invoked_subcommand == "migrate-data"
+    if not migrating and DATA_DIR != LEGACY_DATA_DIR and legacy_files(LEGACY_DATA_DIR):
+        typer.secho(
+            f"Found generated files in {relative(LEGACY_DATA_DIR)}/ from the old layout. "
+            f"Run `building-years migrate-data` to move them to {relative(DATA_DIR)}/.",
+            err=True,
+            fg=typer.colors.YELLOW,
+        )
 
 
 @app.command("download-bbr")
@@ -79,6 +106,17 @@ def add_city(
 
         upsert_place(PLACES_PATH, place)
     typer.echo(f"Added {name} to {relative(PLACES_PATH)}")
+
+
+@app.command("migrate-data")
+def migrate_data() -> None:
+    """Move generated files from the old data/ layout into the data directory."""
+    with _user_errors():
+        moved = move_legacy_files(LEGACY_DATA_DIR, DATA_DIR)
+    if not moved:
+        typer.echo("Nothing to migrate.")
+    for path in moved:
+        typer.echo(f"Moved {relative(path)} -> {relative(DATA_DIR / path.name)}")
 
 
 @contextmanager

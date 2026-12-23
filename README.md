@@ -16,7 +16,7 @@ lader dig tilføje de byer, du er interesseret i.
 
 - `frontend/`: SvelteKit, TypeScript og Vite
 - `pipeline/`: Python-pakke (Typer, `uv`) med `building-years`-CLI'en, der genererer bydata
-- `data/places.json`: lokalt register over genererede byer (oprettes af `add-city` og gemmes ikke i Git)
+- `data/generated/`: genererede bydata og registret `places.json` (gemmes ikke i Git)
 
 Bydata indlæses efter behov gennem `frontend/src/routes/data/[placeId]/+server.ts`.
 
@@ -33,11 +33,11 @@ npm run dev
 
 `uv --project pipeline run building-years download-bbr` downloader og udpakker den
 offentlige landsdækkende INSPIRE BBR-GeoPackage til
-`data/downloads/DK_INSPIRE_BBR.gpkg`.
+`data/generated/downloads/DK_INSPIRE_BBR.gpkg`.
 
 `uv --project pipeline run building-years add-city` henter bygninger og kortkontekst
 fra OSM, udtrækker BBR-poster inden for det angivne område, skriver de
-genererede datafiler og opdaterer `data/places.json`.
+genererede datafiler og opdaterer `data/generated/places.json`.
 
 ## Tilføj en by
 
@@ -102,7 +102,7 @@ npm run dev
 ```
 
 Førstegangsskærmen forklarer, hvordan du genererer bydata, hvis
-`data/places.json` mangler eller er tom.
+`data/generated/places.json` mangler eller er tom.
 
 ## Eksportér en animation til sociale medier
 
@@ -137,14 +137,22 @@ Browserkonsollen skal vise 0 fejl og 0 advarsler.
 Genererede filer ignoreres af Git. Se `docs/DATA.md` for kilder og
 licensoplysninger.
 
-Ignorerede genererede filer omfatter:
+Alle genererede filer ligger i `data/generated/`:
 
-- `data/*-bbr-inspire-points.geojson`
-- `data/*-bbr-inspire-records.json`
-- `data/*-osm-buildings.geojson`
-- `data/*-osm-context.geojson`
-- `data/places.json`
-- `data/downloads/*`
+- `places.json`: registret over genererede byer
+- `*-bbr-inspire-points.geojson` og `*-bbr-inspire-records.json`
+- `*-osm-buildings.geojson` og `*-osm-context.geojson`
+- `downloads/`: den landsdækkende BBR-GeoPackage
+
+Sæt miljøvariablen `BUILDING_YEARS_DATA_DIR` til en absolut sti for at gemme
+data et andet sted; både CLI'en og appen bruger den. Animationer gemmes i
+`exports/` eller i `BUILDING_YEARS_EXPORT_DIR`.
+
+Har du data fra før denne struktur (filer direkte i `data/`), så flyt dem med:
+
+```bash
+uv --project pipeline run building-years migrate-data
+```
 
 ## Licens
 

@@ -1,28 +1,20 @@
 import { error, json } from "@sveltejs/kit";
-import { readFile } from "node:fs/promises";
-import path from "node:path";
-import { DATA_ROOT, readPlaces } from "$lib/server/places";
-
-async function readJsonFile(fileName: string) {
-  const absolutePath = path.resolve(DATA_ROOT, fileName);
-  if (!absolutePath.startsWith(`${DATA_ROOT}${path.sep}`)) {
-    throw error(400, "Invalid data file");
-  }
-
-  return JSON.parse(await readFile(absolutePath, "utf8"));
-}
+import { readDataFile, readPlaces } from "$lib/server/places";
 
 export async function GET({ params }) {
   const places = await readPlaces();
   const place = places.find((candidate) => candidate.id === params.placeId);
+  if (!place) throw error(404, "Unknown place");
 
-  if (!place) {
-    throw error(404, "Unknown place");
+  try {
+    return json({
+      buildings: await readDataFile(place.files.buildings),
+      bbrPoints: await readDataFile(place.files.bbrPoints),
+      context: await readDataFile(place.files.context)
+    });
+  } catch (cause) {
+    const code = (cause as NodeJS.ErrnoException).code;
+    if (code === "ENOENT") throw error(404, `Generated files for ${place.name} are missing; run add-city again`);
+    throw error(400, "Invalid data file");
   }
-
-  return json({
-    buildings: await readJsonFile(place.files.buildings),
-    bbrPoints: await readJsonFile(place.files.bbrPoints),
-    context: await readJsonFile(place.files.context)
-  });
 }

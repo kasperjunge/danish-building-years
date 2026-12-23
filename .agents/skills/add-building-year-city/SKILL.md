@@ -18,7 +18,7 @@ Use this skill from the repository root when the user asks to add another city/t
 2. Probe BBR address formatting before extraction.
 
 ```bash
-sqlite3 data/downloads/DK_INSPIRE_BBR.gpkg <<'SQL'
+sqlite3 data/generated/downloads/DK_INSPIRE_BBR.gpkg <<'SQL'
 .headers on
 .mode tabs
 select addressRepresentation
@@ -74,9 +74,9 @@ uv --project pipeline run building-years add-city \
 ```
 
 The command generates OSM buildings/context, extracts BBR points/records, and
-updates `data/places.json`.
+updates `data/generated/places.json`.
 
-5. If manually editing `data/places.json`, use this shape:
+5. If manually editing `data/generated/places.json`, use this shape:
 
 ```json
 {
@@ -99,7 +99,7 @@ updates `data/places.json`.
 }
 ```
 
-`data/places.json` is local and ignored by git; do not commit it. The app reads it at request time (`frontend/src/lib/server/places.ts`) and loads city files through `frontend/src/routes/data/[placeId]/+server.ts`, so no frontend change is needed after it is updated.
+`data/generated/` is local and ignored by git; do not commit it. If `BUILDING_YEARS_DATA_DIR` is set, data lives there instead. The app reads `places.json` at request time (`frontend/src/lib/server/places.ts`) and loads city files through `frontend/src/routes/data/[placeId]/+server.ts`, so no frontend change is needed after it is updated.
 
 ## Verification
 

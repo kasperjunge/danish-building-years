@@ -1,11 +1,12 @@
-import { mkdir, readFile, rename, rm } from "node:fs/promises";
+import { mkdir, rename, rm } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import path from "node:path";
 import sharp from "sharp";
 import { colorFor, ERAS } from "$lib/eras";
 import { featureBounds, sampleEvenly } from "$lib/features";
 import { projectToViewport, type ProjectedBounds } from "$lib/map-projection";
-import { readPlaces } from "$lib/server/places";
+import { DATA_DIR, EXPORT_DIR } from "$lib/server/paths";
+import { readDataFile, readPlaces } from "$lib/server/places";
 import { isDemolished, type BbrFeature, type ContextFeature, type FeatureCollection } from "$lib/types";
 
 export const EXPORT_WIDTH = 1080;
@@ -78,17 +79,20 @@ export function isExportDuration(value: number): value is ExportDuration {
   return EXPORT_DURATIONS.includes(value as ExportDuration);
 }
 
-export async function generateAnimation(repoRoot: string, placeId: string, durationSeconds: ExportDuration = 12): Promise<ExportResult> {
+export async function generateAnimation(
+  placeId: string,
+  durationSeconds: ExportDuration = 12,
+  { dataDir = DATA_DIR, exportDir = EXPORT_DIR } = {}
+): Promise<ExportResult> {
   if (!safePlaceId(placeId)) throw new Error("Invalid city id");
   if (!isExportDuration(durationSeconds)) throw new Error("Invalid animation duration");
 
-  const dataRoot = path.join(repoRoot, "data");
-  const places = await readPlaces(dataRoot);
+  const places = await readPlaces(dataDir);
   const place = places.find((candidate) => candidate.id === placeId);
   if (!place) throw new Error("Unknown city");
 
-  const pointsData = JSON.parse(await readFile(path.join(dataRoot, place.files.bbrPoints), "utf8")) as FeatureCollection<BbrFeature>;
-  const contextData = JSON.parse(await readFile(path.join(dataRoot, place.files.context), "utf8")) as FeatureCollection<ContextFeature>;
+  const pointsData = await readDataFile<FeatureCollection<BbrFeature>>(place.files.bbrPoints, dataDir);
+  const contextData = await readDataFile<FeatureCollection<ContextFeature>>(place.files.context, dataDir);
   const points = pointsData.features.filter(
     (feature) => feature.properties.year !== null && feature.properties.year >= 1200 && !isDemolished(feature)
   );
@@ -102,7 +106,7 @@ export async function generateAnimation(repoRoot: string, placeId: string, durat
   const bounds = featureBounds(points);
   const totalFrames = durationSeconds * EXPORT_FPS;
   const frameYears = buildAnimationTimeline(totalFrames, years, startYear, endYear);
-  const exportRoot = path.join(repoRoot, "exports", place.id);
+  const exportRoot = path.join(exportDir, place.id);
   const tempRoot = path.join(exportRoot, `.frames-${Date.now()}`);
   const fileStem = `${place.id}-building-years-${durationSeconds}s`;
   const mp4Temp = path.join(exportRoot, `${fileStem}.tmp.mp4`);
